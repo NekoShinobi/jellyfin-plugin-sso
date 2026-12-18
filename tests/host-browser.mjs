@@ -5,6 +5,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { generateKeyPairSync, sign, createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { dashboardChecks } from "./dashboard-browser.mjs";
+import { observeSession, passwordSessionCheck } from "./session-browser.mjs";
 import { samlFixture } from "./saml-fixture.mjs";
 import { chromium } from "/driver/node_modules/playwright/index.mjs";
 
@@ -230,6 +231,7 @@ try {
   await api("/sso/SAML/Del/saml-runtime", undefined, "DELETE");
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
+  const checkSsoSession = observeSession(page);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let lastAuthentication;
@@ -305,6 +307,11 @@ try {
     identity = originalIdentity;
   }
   const first = await login();
+  await checkSsoSession(first, api, "SSO");
+  await passwordSessionCheck(browser, { ...state, base }, api);
+  console.log(
+    "Password and SSO login session/device IDs match web capabilities and WebSockets",
+  );
   if (state.proxy)
     assert.equal(first.SessionInfo.RemoteEndPoint, "203.0.113.44");
   identity = { ...identity, preferred_username: "renamed-external-user" };

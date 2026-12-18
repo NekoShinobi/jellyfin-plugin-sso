@@ -146,3 +146,51 @@ python3 tests/host_smoke.py --archive dist/SSO-Auth_5.0.0.0.zip --playwright /tm
 The harness creates isolated containers and synthetic credentials, tests browser
 flows, and removes the containers afterwards. Failure evidence stays under `/tmp`
 and can contain synthetic session tokens; do not publish the whole directory.
+
+### Focused local browser regressions
+
+The permission editor can be tested without a Jellyfin host or an IdP:
+
+```sh
+npm install --prefix /tmp/sso-browser playwright@1.56.0
+node tests/permission-standalone.mjs /tmp/sso-browser
+```
+
+The runner requires Playwright's Chromium and its system libraries. An optional
+second argument selects an existing Chromium executable. With Docker, the same
+runner uses the browser and libraries already provided by the host-test image:
+
+```sh
+docker run --rm -v "$PWD:/work:ro" -v /tmp/sso-browser:/driver:ro \
+  mcr.microsoft.com/playwright:v1.56.0-noble \
+  node /work/tests/permission-standalone.mjs /driver
+```
+
+Six deferred-response cases exercise group removal, membership changes, and library
+changes against both successful and failed stale previews. Saved library IDs that
+are no longer available remain identifiable; stale grants never reappear, and fresh
+requests contain the edited configuration. Separate .NET policy tests verify the
+resulting revocation without changing the current user. The browser runner uses
+both same-origin modules and blob modules, restrictive CSP, COEP/COOP, and frame
+denial. Blob loading explicitly requires `blob:` in the test policy. These focused
+checks do not certify every deployment's headers, branding CSS, or full dashboard
+under those headers; the packaged-host harness covers normal dashboard integration.
+
+The strict OIDC fixtures cover client authentication at both endpoints, PAR failures,
+secretless S256 PKCE, and redacted diagnostics. They also record compatibility
+limitations: the pinned dependency uses Basic credentials at PAR and POST credentials
+at token exchange; some providers therefore reject the flow. Callback fixtures cover
+IDNs, IPv6, encoded paths, replay, and untrusted forwarded headers. Provider names
+containing `+` currently fail callback comparison before token exchange.
+
+The packaged-host browser harness compares password and SSO login session/device
+IDs with the web client's capability registration and WebSocket authentication.
+Modern clients bind their WebSocket using the login token; legacy clients may also
+supply a device ID. Assertions never print those tokens or complete socket URLs.
+
+Local verification on 2026-09-23 passed 268 .NET tests, 10 Node tests, three release
+packaging tests, both restrictive-header Chromium scenarios, and the full packaged
+Jellyfin 12.0/12.1 host runs (including restart and the 12.1 trusted proxy/base path).
+The build passed with warnings treated as errors, and actionlint accepted the CI
+workflow. These results cover the synthetic fixtures and named host versions, not
+live LDAP/Authentik recovery or arbitrary deployment branding.

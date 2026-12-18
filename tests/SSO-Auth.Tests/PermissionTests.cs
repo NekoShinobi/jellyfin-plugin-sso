@@ -88,6 +88,33 @@ public class PermissionTests
         Assert.False(PermissionPolicy.Resolve(saved.OidConfigs["test"], ["downloaders"], null).Values[PermissionKind.EnableContentDownloading]);
     }
 
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("membership")]
+    [InlineData("libraries")]
+    public void FreshPreviewRevokesRemovedLibraryGrantsWithoutChangingTheUser(string change)
+    {
+        var config = Config();
+        config.EnableAllFolders = false;
+        config.GroupPermissions = [new() { Role = "downloaders", Permissions = new() { ["EnableContentDownloading"] = true }, LibraryMode = "Selected", Folders = ["deleted-library"] }];
+        ConfigurationMigration.NormalizeProvider(config);
+        var user = new User("local", "local", "reset");
+        user.SetPermission(PermissionKind.EnableContentDownloading, true);
+        user.SetPreference(PreferenceKind.EnabledFolders, ["deleted-library"]);
+        var before = PermissionPolicy.Resolve(config, ["downloaders"], user.Id);
+        Assert.Equal(new[] { "deleted-library" }, before.Folders);
+        if (change == "remove") config.GroupPermissions.Clear();
+        if (change == "libraries") config.GroupPermissions[0].LibraryMode = "Inherit";
+        var after = PermissionPolicy.Resolve(config, change == "membership" ? [] : ["downloaders"], user.Id);
+        Assert.Empty(after.Folders);
+        Assert.False(after.Values[PermissionKind.EnableAllFolders]);
+        var download = PermissionPolicy.Describe(after, user).Single(p => p.Key == "EnableContentDownloading");
+        Assert.Equal(change == "libraries", download.Effective);
+        Assert.True(download.Current);
+        Assert.Equal(new[] { "deleted-library" }, user.GetPreferenceValues<string>(PreferenceKind.EnabledFolders));
+        Assert.True(user.HasPermission(PermissionKind.EnableContentDownloading));
+    }
+
     [Fact]
     public void GroupLibrariesAddToEveryoneAndAllWins()
     {

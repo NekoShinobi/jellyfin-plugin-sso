@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
+import { previewRaceChecks } from "./preview-races.mjs";
 import { unavailableUserPreviewChecks } from "./preview-unavailable.mjs";
 
 export async function permissionChecks(page, state) {
   await unavailableUserPreviewChecks(
+    page,
+    await page.evaluate(() =>
+      ApiClient.getUrl("web/configurationpage", {
+        name: "SSO-Auth.permissions.js",
+      }),
+    ),
+  );
+  await previewRaceChecks(
     page,
     await page.evaluate(() =>
       ApiClient.getUrl("web/configurationpage", {

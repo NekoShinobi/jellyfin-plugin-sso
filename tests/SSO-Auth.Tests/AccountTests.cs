@@ -123,6 +123,46 @@ public class AccountTests
         Assert.Equal("no head", WebMenuIntegration.AddMenuScript(new WebFileContents { Contents = "no head" }));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompletionUsesOnlyTheHostTrustedClientAddress(bool trustedProxy)
+    {
+        var f = new Fixture();
+        using var transactions = new LoginTransactions(TimeProvider.System);
+        var completion = f.Completion();
+        completion = completion with { Transaction = completion.Transaction with { BrowserHash = LoginTransactions.Hash("browser") } };
+        transactions.Add("complete:proof", completion, TimeSpan.FromMinutes(2));
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        var peer = System.Net.IPAddress.Parse("192.0.2.10");
+        context.Connection.RemoteIpAddress = peer;
+        context.Request.Headers.Cookie = "sso-" + LoginTransactions.Hash("proof") + "=browser";
+        context.Request.Headers["X-Forwarded-For"] = "203.0.113.44";
+        context.Request.Headers["X-Forwarded-Host"] = "forged.example";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+        context.Request.Scheme = "http";
+        context.Request.Host = new("original.example");
+        var options = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+        {
+            ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost
+                | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+        };
+        if (trustedProxy) options.KnownProxies.Add(peer);
+        var middleware = new Microsoft.AspNetCore.HttpOverrides.ForwardedHeadersMiddleware(async ctx =>
+        {
+            var controller = new Jellyfin.Plugin.SSO_Auth.Api.SSOController(f.Store, transactions, null!, null!, f.Service, null!, NullLogger<Jellyfin.Plugin.SSO_Auth.Api.SSOController>.Instance)
+            { ControllerContext = new() { HttpContext = ctx } };
+            f.Client.Data = "proof";
+            Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Authenticate("OID", "test", f.Client));
+        }, NullLoggerFactory.Instance, Microsoft.Extensions.Options.Options.Create(options));
+        await middleware.Invoke(context);
+        var expected = trustedProxy ? "203.0.113.44" : peer.ToString();
+        f.Sessions.Verify(s => s.AuthenticateDirect(It.Is<AuthenticationRequest>(r => r.RemoteEndPoint == expected)), Times.Once);
+        Assert.Equal(trustedProxy ? "https" : "http", context.Request.Scheme);
+        Assert.Equal(trustedProxy ? "forged.example" : "original.example", context.Request.Host.Value);
+    }
+
     private sealed class Crypto : ICryptoProvider
     {
         public string DefaultHashMethod => "SHA256";

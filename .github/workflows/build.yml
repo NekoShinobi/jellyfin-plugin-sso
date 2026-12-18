@@ -83,6 +83,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           npm install --prefix "$RUNNER_TEMP/sso-browser" playwright@1.56.0
+          docker run --rm -v "$PWD:/work:ro" -v "$RUNNER_TEMP/sso-browser:/driver:ro" \
+            mcr.microsoft.com/playwright:v1.56.0-noble \
+            node /work/tests/permission-standalone.mjs /driver
           python3 tests/host_smoke.py --archive "dist/SSO-Auth_${VERSION}.zip" --playwright "$RUNNER_TEMP/sso-browser"
       - name: Retain packaged and host-loaded assembly evidence
         if: always()
