@@ -6,7 +6,8 @@ using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Drawing;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 
@@ -41,6 +42,8 @@ public class AvatarTests
         public readonly string Directory = Path.Combine(Path.GetTempPath(), "sso-avatar-" + Guid.NewGuid().ToString("N"));
         public readonly Download Http = new();
         public readonly AvatarService Service;
+        public readonly Mock<ILogger<AvatarService>> Logger = new();
+        public readonly Mock<IHttpContextAccessor> Context = new();
         public readonly Mock<IImageEncoder> Decoder = new();
         public readonly Mock<IProviderManager> Images = new();
 
@@ -54,7 +57,7 @@ public class AvatarTests
             });
             var server = new Mock<IServerConfigurationManager>();
             server.Setup(s => s.ApplicationPaths.UserConfigurationDirectoryPath).Returns(Directory);
-            Service = new(Decoder.Object, Images.Object, server.Object, Http, NullLogger<AvatarService>.Instance);
+            Service = new(Decoder.Object, Images.Object, server.Object, Http, Logger.Object, Context.Object);
         }
 
         public void Dispose()
@@ -62,6 +65,59 @@ public class AvatarTests
             Http.Dispose();
             if (System.IO.Directory.Exists(Directory)) System.IO.Directory.Delete(Directory, true);
         }
+    }
+
+    [Fact]
+    public async Task DownloadFailureLogsTypesWithoutUrlOrProviderDetails()
+    {
+        using var f = new Fixture();
+        f.Context.SetupGet(c => c.HttpContext).Returns(new DefaultHttpContext { TraceIdentifier = "download-trace" });
+        f.Http.Respond = _ => throw new HttpRequestException("synthetic-secret", new IOException("synthetic-provider-response"));
+
+        await f.Service.Refresh(Guid.NewGuid(), "https://avatar.test/image?token=synthetic-token", _ => Task.CompletedTask);
+
+        LogAssertions.Failure(Assert.Single(f.Logger.Invocations), "download-trace", nameof(HttpRequestException), nameof(IOException));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedCommitAndCleanupLogTypesWithoutPaths(bool legacy)
+    {
+        using var f = new Fixture();
+        f.Context.SetupGet(c => c.HttpContext).Returns(new DefaultHttpContext { TraceIdentifier = "commit-trace" });
+        var user = Guid.NewGuid();
+        string? cleanupPath = null;
+        Task<bool> FailCommit(string path)
+        {
+            // Force File.Delete to fail on cleanup, even when running as root.
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+            cleanupPath = path;
+            throw new IOException("synthetic-secret " + path);
+        }
+
+        if (legacy)
+        {
+            var source = Path.Combine(f.Directory, "old-user", "profilepng");
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            using var image = Image();
+            await File.WriteAllBytesAsync(source, await image.Content.ReadAsByteArrayAsync());
+            await f.Service.RepairLegacy(user, source, FailCommit);
+        }
+        else
+        {
+            await f.Service.Refresh(user, "https://avatar.test/image", FailCommit);
+        }
+
+        // File.Delete may wrap a platform-specific inner exception.
+        Assert.NotNull(cleanupPath);
+        var cleanupError = Record.Exception(() => File.Delete(cleanupPath));
+        Assert.NotNull(cleanupError);
+        Assert.Collection(f.Logger.Invocations,
+            entry => LogAssertions.Failure(entry, "commit-trace", nameof(IOException), null),
+            entry => LogAssertions.Failure(entry, "commit-trace", cleanupError.GetType().Name, cleanupError.InnerException?.GetType().Name));
+        Assert.All(f.Logger.Invocations, entry => Assert.DoesNotContain(f.Directory, entry.Arguments[2].ToString()));
     }
 
     [Fact]

@@ -341,9 +341,15 @@ public class SSOController(ProviderStore providers, LoginTransactions transactio
             logger.LogWarning("SSO stage {Stage} rejected ({Status}): {Reason}; correlation {Correlation}", ControllerContext.ActionDescriptor?.ActionName ?? "request", exception.Status, exception.Message, HttpContext.TraceIdentifier);
             return StatusCode(exception.Status, new { Error = exception.Message });
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogWarning("SSO stage {Stage}: provider validation or transport failed; correlation {Correlation}", ControllerContext.ActionDescriptor?.ActionName ?? "request", HttpContext.TraceIdentifier);
+            // Provider exceptions may include tokens, credentials, or response bodies.
+            logger.LogWarning(
+                "SSO stage {Stage}: provider validation or transport failed ({ExceptionType}, inner {InnerExceptionType}); correlation {Correlation}",
+                ControllerContext.ActionDescriptor?.ActionName ?? "request",
+                exception.GetType().Name,
+                exception.InnerException?.GetType().Name,
+                HttpContext.TraceIdentifier);
             return BadRequest(new { Error = "Sign-in could not be completed. Check provider settings or start again." });
         }
     }
