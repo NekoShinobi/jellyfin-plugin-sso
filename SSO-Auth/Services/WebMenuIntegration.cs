@@ -37,14 +37,15 @@ public sealed class WebMenuIntegration(ILogger<WebMenuIntegration> logger) : IHo
             // The payload is a Newtonsoft JObject from File Transformation's own load context.
             var payloadType = register.GetParameters().Single().ParameterType;
             var parse = payloadType.GetMethod("Parse", [typeof(string)]) ?? throw new MissingMethodException(payloadType.FullName, "Parse");
-            var payload = parse.Invoke(null, [JsonSerializer.Serialize(new Dictionary<string, string>
+            var registration = new Dictionary<string, string>
             {
                 ["id"] = TransformationId.ToString(),
                 ["fileNamePattern"] = "index\\.html$",
                 ["callbackAssembly"] = typeof(WebMenuIntegration).Assembly.FullName!,
                 ["callbackClass"] = typeof(WebMenuIntegration).FullName!,
                 ["callbackMethod"] = nameof(AddMenuScript),
-            })]);
+            };
+            var payload = parse.Invoke(null, [JsonSerializer.Serialize(registration)]);
             register.Invoke(null, [payload]);
             logger.LogInformation("Added Account connections to the user settings menu through File Transformation.");
         }
