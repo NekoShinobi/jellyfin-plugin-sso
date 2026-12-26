@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Providers;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.SSO_Auth.Services;
@@ -25,7 +26,7 @@ public interface IAvatarService
     Task RepairLegacy(Guid userId, string? currentPath, Func<string, Task<bool>> trySaveProfileImage) => Task.CompletedTask;
 }
 
-public sealed class AvatarService(IImageEncoder decoder, IProviderManager images, IServerConfigurationManager server, IHttpClientFactory clients, ILogger<AvatarService> logger) : IAvatarService
+public sealed class AvatarService(IImageEncoder decoder, IProviderManager images, IServerConfigurationManager server, IHttpClientFactory clients, ILogger<AvatarService> logger, IHttpContextAccessor context) : IAvatarService
 {
     private const int MaxImageBytes = 2 * 1024 * 1024;
     private const int MaxCachedUsers = 1024;
@@ -210,10 +211,9 @@ public sealed class AvatarService(IImageEncoder decoder, IProviderManager images
                 }
             }
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // No URL, claims, or response body in logs; optional images never fail login.
-            logger.LogWarning("SSO avatar refresh failed validation, download, or persistence.");
+            LogFailure(exception, "SSO avatar refresh failed validation, download, or persistence.");
         }
         finally
         {
@@ -223,12 +223,23 @@ public sealed class AvatarService(IImageEncoder decoder, IProviderManager images
                 {
                     File.Delete(uncommitted);
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
-                    logger.LogWarning("SSO could not remove an uncommitted avatar replacement.");
+                    LogFailure(exception, "SSO could not remove an uncommitted avatar replacement.");
                 }
             }
         }
+    }
+
+    private void LogFailure(Exception exception, string failure)
+    {
+        // Exception messages may include signed URLs, response bodies, or local paths.
+        logger.LogWarning(
+            "{Failure} Exception {ExceptionType}, inner {InnerExceptionType}; correlation {Correlation}",
+            failure,
+            exception.GetType().Name,
+            exception.InnerException?.GetType().Name,
+            context.HttpContext?.TraceIdentifier);
     }
 
     private void Remember(Guid userId, CachedImage image, HttpResponseMessage response)
@@ -299,9 +310,9 @@ public sealed class AvatarService(IImageEncoder decoder, IProviderManager images
                 repaired = null;
             }
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogWarning("SSO legacy avatar recovery failed validation or persistence; the original image was preserved.");
+            LogFailure(exception, "SSO legacy avatar recovery failed validation or persistence; the original image was preserved.");
         }
         finally
         {
@@ -311,9 +322,9 @@ public sealed class AvatarService(IImageEncoder decoder, IProviderManager images
                 {
                     File.Delete(repaired);
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
-                    logger.LogWarning("SSO could not remove an unused avatar recovery copy.");
+                    LogFailure(exception, "SSO could not remove an unused avatar recovery copy.");
                 }
             }
         }
