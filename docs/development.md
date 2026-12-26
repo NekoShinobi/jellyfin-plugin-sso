@@ -109,7 +109,7 @@ with contrasting link shades for light and dark modes. Zensical's cache is ignor
 under `.cache/`; use `--clean` for a reproducible full rebuild.
 
 Format edited Markdown, YAML, HTML, CSS, and JavaScript with
-`npx --yes prettier@3.6.2 --write <files>`. Do not format vendored minified code.
+`npx --yes prettier@3.10.3 --write <files>`. Do not format vendored minified code.
 Documentation dependencies live in the default `docs` dependency group in
 `pyproject.toml`; `uv.lock` records the resolved versions and artifact hashes.
 `uv sync` creates and manages `.venv`, so no activation or separate pip install is
@@ -139,7 +139,7 @@ live provider deployment or its current administration UI.
 With Docker available, run the produced ZIP through Jellyfin 12.0 and 12.1:
 
 ```sh
-npm install --prefix /tmp/sso-browser playwright@1.56.0
+npm install --prefix /tmp/sso-browser playwright@1.66.1
 python3 tests/host_smoke.py --archive dist/SSO-Auth_5.0.0.0.zip --playwright /tmp/sso-browser
 ```
 
@@ -152,7 +152,7 @@ and can contain synthetic session tokens; do not publish the whole directory.
 The permission editor can be tested without a Jellyfin host or an IdP:
 
 ```sh
-npm install --prefix /tmp/sso-browser playwright@1.56.0
+npm install --prefix /tmp/sso-browser playwright@1.66.1
 node tests/permission-standalone.mjs /tmp/sso-browser
 ```
 
@@ -162,7 +162,7 @@ runner uses the browser and libraries already provided by the host-test image:
 
 ```sh
 docker run --rm -v "$PWD:/work:ro" -v /tmp/sso-browser:/driver:ro \
-  mcr.microsoft.com/playwright:v1.56.0-noble \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
   node /work/tests/permission-standalone.mjs /driver
 ```
 

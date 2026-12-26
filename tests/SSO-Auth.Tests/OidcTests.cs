@@ -297,7 +297,7 @@ public class OidcTests
         }
         foreach (var entry in logger.Invocations.Where(i => i.Method.Name == "Log"))
         {
-            Assert.DoesNotContain("synthetic-", entry.Arguments[2].ToString());
+            Assert.DoesNotContain("synthetic-", entry.Arguments[2]?.ToString());
             Assert.Null(entry.Arguments[3]); // Never log a raw provider exception.
         }
         if (!success) Assert.NotEmpty(logger.Invocations);

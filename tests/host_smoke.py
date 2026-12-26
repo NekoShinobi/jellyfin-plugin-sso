@@ -1,6 +1,6 @@
 """Install a produced ZIP into disposable Jellyfin containers and run browser tests.
 
-Requires Docker and a temporary directory with playwright 1.56.0 installed.
+Requires Docker and a temporary directory with playwright 1.66.1 installed.
 Run: python3 tests/host_smoke.py --archive dist/SSO-Auth_5.0.0.0.zip --playwright /tmp/sso-browser
 """
 import argparse
@@ -137,7 +137,7 @@ def run(version, archive, playwright, evidence_dir):
             state = root / "state.json"
             state.write_text(json.dumps({"base": base, "token": token, "password": password, "userId": login["User"]["Id"], "info": info, "providers": providers, "proxy": bool(prefix), "gateway": gateway, "avatarRecovery": avatar}))
             state.chmod(0o600)
-            result = docker("run", "--rm", "--network", "host", "-v", f"{ROOT}:/work:ro", "-v", f"{root}:/test", "-v", f"{playwright}:/driver:ro", "mcr.microsoft.com/playwright:v1.56.0-noble", "node", "/work/tests/host-browser.mjs", "/test/state.json")
+            result = docker("run", "--rm", "--network", "host", "-v", f"{ROOT}:/work:ro", "-v", f"{root}:/test", "-v", f"{playwright}:/driver:ro", "mcr.microsoft.com/playwright:v1.66.1-noble", "node", "/work/tests/host-browser.mjs", "/test/state.json")
             print(version + ': ' + result, flush=True)
             dependency_evidence(name, version, archive, evidence_dir)
             legacy_user = next(user for user in api(base, "/Users", token=token) if user["Name"] == "browser-user")

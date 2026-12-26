@@ -268,9 +268,13 @@ public static class PermissionPolicy
             bool? current = user?.HasPermission(kind);
             var managed = resolved?.Synchronize == true && resolved.Values.ContainsKey(kind) && blockedReason is null;
             bool? effective = managed ? resolved!.Values[kind] : current;
-            var source = managed ? resolved!.Sources[kind]
-                : blockedReason ?? (kind == PermissionKind.IsDisabled ? "Managed by Jellyfin"
-                : resolved?.Synchronize == false ? "Permission synchronization is off" : "Keep Jellyfin setting");
+            var unmanagedSource = (kind == PermissionKind.IsDisabled, resolved?.Synchronize) switch
+            {
+                (true, _) => "Managed by Jellyfin",
+                (false, false) => "Permission synchronization is off",
+                _ => "Keep Jellyfin setting",
+            };
+            var source = managed ? resolved!.Sources[kind] : blockedReason ?? unmanagedSource;
             var change = !managed ? "Unmanaged" : current == effective ? "Unchanged" : effective == true ? "On" : "Off";
             return new PermissionPreviewRow(definition.Key, definition.Name, definition.Category, current, effective, managed, change, source);
         }).ToArray();

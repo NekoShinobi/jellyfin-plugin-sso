@@ -31,11 +31,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6.0.0
+        uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: "10.0.x"
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Check frontend syntax
@@ -57,7 +57,7 @@ jobs:
         run: dotnet list SSO-Auth.sln package --vulnerable --include-transitive --format json --output-version 1 --no-restore > audit/vulnerabilities.json
       - name: Retain dependency audit evidence
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: dependency-audit
           path: |
@@ -82,21 +82,21 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/sso-browser" playwright@1.56.0
+          npm install --prefix "$RUNNER_TEMP/sso-browser" playwright@1.66.1
           docker run --rm -v "$PWD:/work:ro" -v "$RUNNER_TEMP/sso-browser:/driver:ro" \
-            mcr.microsoft.com/playwright:v1.56.0-noble \
+            mcr.microsoft.com/playwright:v1.66.1-noble \
             node /work/tests/permission-standalone.mjs /driver
           python3 tests/host_smoke.py --archive "dist/SSO-Auth_${VERSION}.zip" --playwright "$RUNNER_TEMP/sso-browser"
       - name: Retain packaged and host-loaded assembly evidence
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: host-dependency-evidence
           path: dist/dependency-evidence/
           if-no-files-found: warn
           retention-days: 30
       - name: Upload release artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: sso-auth-${{ steps.version.outputs.version }}
           path: dist/
@@ -117,7 +117,7 @@ jobs:
       - name: Check out build revision
         uses: actions/checkout@v7.0.1
       - name: Download release artifact
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: sso-auth-${{ needs.build.outputs.version }}
           path: dist
