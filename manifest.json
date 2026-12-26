@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/NekoShinobi/jellyfin-plugin-sso/main/img/sso-icon.png",
     "versions": [
       {
+        "version": "5.0.0.13",
+        "targetAbi": "12.0.0.0",
+        "changelog": "Merge pull request #3 from NekoShinobi/deps/bundle-updates\n\nchore(deps): update dependencies\n",
+        "checksum": "0D033C2EBD2D3BDF12890D4B976AE0AD",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-sso/releases/download/5.0.0.13/SSO-Auth_5.0.0.13.zip",
+        "timestamp": "2026-12-26T22:18:32Z"
+      },
+      {
         "version": "5.0.0.7",
         "targetAbi": "12.0.0.0",
         "changelog": "fix: Add vulnerability audit, better avatar refresh efficiency.\n",
