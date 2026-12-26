@@ -455,6 +455,8 @@ try {
   );
   const linked = await login();
   assert.equal(linked.User.Id.replaceAll("-", ""), userId.replaceAll("-", ""));
+  // Navigating away during Jellyfin Web's token validation can clear the saved login.
+  await checkSsoSession(linked, api, "Linked SSO");
   await page.goto(base + "/SSOViews/linking");
   // The connection shows the provider's username and when it was last used.
   const connection = page.locator(".sso-identity").first();
