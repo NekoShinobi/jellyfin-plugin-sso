@@ -3,13 +3,34 @@ using Jellyfin.Plugin.SSO_Auth.Config;
 using Jellyfin.Plugin.SSO_Auth.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace SSO_Auth.Tests;
 
 public class ControllerTests
 {
+    [Fact]
+    public async Task UnexpectedSignInFailureLogsOnlyTypesAndKeepsGenericResponse()
+    {
+        var error = new HttpRequestException("synthetic-token synthetic-secret", new IOException("synthetic-provider-response"));
+        var providers = new ProviderStore(() => throw error, _ => { });
+        var logger = new Mock<ILogger<SSOController>>();
+        var controller = new SSOController(providers, null!, null!, null!, null!, null!, logger.Object)
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext { TraceIdentifier = "sign-in-trace" } },
+        };
+
+        var response = Assert.IsType<BadRequestObjectResult>(await controller.Start("OID", "test"));
+
+        Assert.Equal(400, response.StatusCode);
+        Assert.Equal("""{"Error":"Sign-in could not be completed. Check provider settings or start again."}""",
+            System.Text.Json.JsonSerializer.Serialize(response.Value));
+        LogAssertions.Failure(Assert.Single(logger.Invocations), "sign-in-trace", nameof(HttpRequestException), nameof(IOException));
+    }
+
     [Theory]
     [InlineData("provider")]
     [InlineData("protocol")]
