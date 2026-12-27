@@ -16,6 +16,7 @@ using MediaBrowser.Controller.Authentication;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Cryptography;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.SSO_Auth.Services;
 
@@ -30,10 +31,11 @@ public sealed class SsoAuthenticationProvider : IAuthenticationProvider
     public Task ChangePassword(User user, string newPassword) => throw new SecurityException("Configure a password-capable fallback provider first.");
 }
 
-public sealed class AccountService(ProviderStore providers, IUserManager users, ISessionManager sessions, ICryptoProvider crypto, INetworkManager network, IAvatarService avatars)
+public sealed class AccountService(ProviderStore providers, IUserManager users, ISessionManager sessions, ICryptoProvider crypto, INetworkManager network, IAvatarService avatars, ILogger<AccountService> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     public const string LegacyProvider = "Jellyfin.Plugin.SSO_Auth.Api.SSOController";
+    public const string LastAdministratorSource = "Kept: last enabled administrator";
 
     public static string ProviderId => typeof(SsoAuthenticationProvider).FullName!;
 
@@ -93,6 +95,11 @@ public sealed class AccountService(ProviderStore providers, IUserManager users, 
             var policy = PermissionPolicy.Resolve(config, completion.Identity.Roles, user.Id);
             if (policy.Synchronize)
             {
+                if (KeepLastAdministrator(policy, user, out policy))
+                {
+                    logger.LogWarning("SSO kept administrator access for user {UserId} because no other enabled administrator exists.", user.Id);
+                }
+
                 foreach (var permission in policy.Values)
                 {
                     user.SetPermission(permission.Key, permission.Value);
@@ -253,6 +260,10 @@ public sealed class AccountService(ProviderStore providers, IUserManager users, 
         try
         {
             resolved = PermissionPolicy.Resolve(config, roles, user?.Id);
+            if (user is not null)
+            {
+                KeepLastAdministrator(resolved, user, out resolved);
+            }
         }
         catch (SsoException error) when (error.Status == 403)
         {
@@ -288,6 +299,30 @@ public sealed class AccountService(ProviderStore providers, IUserManager users, 
                 Source = blocked ?? (synchronize ? resolved!.FolderSource : "Keep Jellyfin setting"),
             },
         };
+    }
+
+    /// <summary>
+    /// Jellyfin refuses to remove the last administrator only in its HTTP API, so synchronization has to apply the same rule.
+    /// Disabled administrators cannot sign in to repair the server and do not count.
+    /// </summary>
+    private bool KeepLastAdministrator(ResolvedPermissions policy, User user, out ResolvedPermissions result)
+    {
+        result = policy;
+        if (!policy.Synchronize
+            || !policy.Values.TryGetValue(PermissionKind.IsAdministrator, out var administrator)
+            || administrator
+            || !user.HasPermission(PermissionKind.IsAdministrator)
+            || users.GetUsers().Any(u => !u.Id.Equals(user.Id) && u.HasPermission(PermissionKind.IsAdministrator) && !u.HasPermission(PermissionKind.IsDisabled)))
+        {
+            return false;
+        }
+
+        result = policy with
+        {
+            Values = new(policy.Values) { [PermissionKind.IsAdministrator] = true },
+            Sources = new(policy.Sources) { [PermissionKind.IsAdministrator] = LastAdministratorSource },
+        };
+        return true;
     }
 
     private static void RecordLink(ProviderConfig provider, ExternalIdentity identity, bool signedIn)

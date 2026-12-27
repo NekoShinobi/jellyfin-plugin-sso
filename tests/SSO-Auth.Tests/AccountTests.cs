@@ -192,12 +192,13 @@ public class AccountTests
             Users.Setup(u => u.GetAuthenticationProviders()).Returns([new NameIdPair { Id = "local", Name = "Local" }, new NameIdPair { Id = "ldap", Name = "LDAP" }]);
             Users.Setup(u => u.GetUserById(It.IsAny<Guid>())).Returns((Guid id) => All.SingleOrDefault(u => u.Id == id));
             Users.Setup(u => u.GetUserByName(It.IsAny<string>())).Returns((string name) => All.SingleOrDefault(u => u.Username == name));
+            Users.Setup(u => u.GetUsers()).Returns(() => All);
             Users.Setup(u => u.CreateUserAsync(It.IsAny<string>())).ReturnsAsync((string name) => AddUser(name));
             Users.Setup(u => u.UpdateUserAsync(It.IsAny<User>())).Returns(Task.CompletedTask);
             Sessions.Setup(s => s.AuthenticateDirect(It.IsAny<AuthenticationRequest>())).ReturnsAsync(new AuthenticationResult());
             Network.Setup(n => n.IsInLocalNetwork(It.IsAny<string>())).Returns(true);
             Avatars.Setup(a => a.Refresh(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Func<string, Task>>())).Returns(Task.CompletedTask);
-            Service = new(Store, Users.Object, Sessions.Object, new Crypto(), Network.Object, Avatars.Object);
+            Service = new(Store, Users.Object, Sessions.Object, new Crypto(), Network.Object, Avatars.Object, NullLogger<AccountService>.Instance);
         }
         public User AddUser(string name)
         {
@@ -503,6 +504,7 @@ public class AccountTests
     public async Task PolicyOptOutPreservesManagedFieldsAndSynchronizationRevokesRemovedRoles(bool synchronize)
     {
         var f = new Fixture(); var user = f.AddUser("local");
+        f.AddUser("other-admin").SetPermission(PermissionKind.IsAdministrator, true);
         f.Config.OidConfigs["test"].SubjectLinks[f.Identity.Key] = user.Id;
         f.Config.OidConfigs["test"].EnableAuthorization = synchronize;
         foreach (var permission in new[] { PermissionKind.IsAdministrator, PermissionKind.EnableAllFolders, PermissionKind.EnableLiveTvAccess, PermissionKind.EnableLiveTvManagement }) user.SetPermission(permission, true);
@@ -511,6 +513,36 @@ public class AccountTests
         await f.Service.Login(f.Completion(), f.Client, "127.0.0.1");
         foreach (var permission in new[] { PermissionKind.IsAdministrator, PermissionKind.EnableAllFolders, PermissionKind.EnableLiveTvAccess, PermissionKind.EnableLiveTvManagement }) Assert.Equal(!synchronize, user.HasPermission(permission));
         Assert.True(user.HasPermission(PermissionKind.EnableContentDeletion));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task SynchronizationKeepsAdministratorAccessOnlyForTheLastEnabledAdministrator(bool? otherAdminDisabled, bool kept)
+    {
+        var f = new Fixture(); var user = f.AddUser("local");
+        f.Config.OidConfigs["test"].SubjectLinks[f.Identity.Key] = user.Id;
+        f.Config.OidConfigs["test"].EnableAuthorization = true;
+        user.SetPermission(PermissionKind.IsAdministrator, true);
+        user.SetPermission(PermissionKind.EnableLiveTvManagement, true);
+        if (otherAdminDisabled is { } disabled)
+        {
+            var other = f.AddUser("other-admin");
+            other.SetPermission(PermissionKind.IsAdministrator, true);
+            other.SetPermission(PermissionKind.IsDisabled, disabled);
+        }
+
+        var preview = JsonSerializer.SerializeToElement(f.Service.PreviewPermissions(new() { Configuration = f.Config.OidConfigs["test"], UserId = user.Id, Roles = ["allowed"] }));
+        var row = preview.GetProperty("Permissions").EnumerateArray().Single(r => r.GetProperty("Key").GetString() == "IsAdministrator");
+        Assert.True(row.GetProperty("Managed").GetBoolean());
+        Assert.Equal(kept, row.GetProperty("Effective").GetBoolean());
+        Assert.Equal(kept, row.GetProperty("Source").GetString() == AccountService.LastAdministratorSource);
+
+        await f.Service.Login(f.Completion(), f.Client, "127.0.0.1");
+        Assert.Equal(kept, user.HasPermission(PermissionKind.IsAdministrator));
+        // Only administrator access is protected; the rest of the policy still applies.
+        Assert.False(user.HasPermission(PermissionKind.EnableLiveTvManagement));
     }
 
     [Fact]

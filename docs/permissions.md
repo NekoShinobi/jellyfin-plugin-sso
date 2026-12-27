@@ -52,6 +52,12 @@ it does not reset it.
 Each SSO provider applies its own policy at sign-in. Rules do not aggregate across
 providers. Permission changes do not proactively update signed-in users.
 
+Synchronization never removes administrator status from the last enabled
+administrator, matching Jellyfin's own rule. The sign-in keeps the permission,
+logs a warning, and applies the rest of the policy; the preview shows the source
+as "Kept: last enabled administrator". Once another enabled administrator exists,
+the next sign-in removes it as configured.
+
 ### Library access
 
 Library access is always managed while synchronization is on. Everyone gets all
