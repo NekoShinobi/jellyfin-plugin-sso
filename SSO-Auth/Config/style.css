@@ -270,6 +270,35 @@
   border-top: 1px solid var(--sso-line);
   margin: 2em 0;
 }
+.sso-save-pills {
+  position: fixed;
+  z-index: 2;
+  inset-inline: 0.5em;
+  bottom: calc(1em + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  justify-items: center;
+  gap: 0.5em;
+  pointer-events: none;
+}
+.sso-save-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.35em 0.35em 0.35em 1.2em;
+  background: var(--sso-paper);
+  border: 1px solid var(--sso-line);
+  border-radius: 2em;
+  box-shadow: 0 0.25em 1em rgba(0, 0, 0, 0.35);
+}
+.sso-save-pill span {
+  font-size: 0.9em;
+}
+.sso-save-pill .emby-button {
+  margin: 0;
+  border-radius: 2em;
+  padding: 0.65em 0.9em;
+}
 .sso-editor-footer {
   margin-top: 2em;
 }
