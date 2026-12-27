@@ -30,6 +30,7 @@ public class OidcTests
         public string Secret = "synthetic";
         public bool RejectPar;
         public int TokenRequests;
+        public int DiscoveryRequests;
         public int IssuedTokens;
         public string Callback = "https://jellyfin.example/base/sso/OID/redirect/test";
         public readonly List<string> AuthenticationMethods = [];
@@ -64,6 +65,7 @@ public class OidcTests
             object body;
             if (request.RequestUri!.AbsolutePath.EndsWith("openid-configuration"))
             {
+                Interlocked.Increment(ref DiscoveryRequests);
                 body = new
                 {
                     issuer = Issuer,
@@ -336,7 +338,7 @@ public class OidcTests
         const string callback = "https://jellyfin.example/base/sso/OID/redirect/test";
         var adapter = new OidcAdapter(provider);
         var nonce = LoginTransactions.Secret();
-        var state = await adapter.Client(config, callback, nonce).PrepareLoginAsync(new Duende.IdentityModel.Client.Parameters { { "nonce", nonce } });
+        var state = await adapter.PrepareLogin(config, callback, nonce);
         Assert.False(state.IsError, state.Error);
         if (!provider.ParRequested)
         {

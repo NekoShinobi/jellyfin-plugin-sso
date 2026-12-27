@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
@@ -18,8 +19,47 @@ using Jellyfin.Plugin.SSO_Auth.Config;
 
 namespace Jellyfin.Plugin.SSO_Auth.Services;
 
-public sealed class OidcAdapter(IHttpClientFactory clients)
+public sealed class OidcAdapter(IHttpClientFactory clients, TimeProvider? clock = null)
 {
+    public static readonly TimeSpan DiscoveryLifetime = TimeSpan.FromMinutes(5);
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<string, (ProviderInformation Information, DateTimeOffset Expires)> _discovery = new(StringComparer.Ordinal);
+
+    // Starts reuse recent discovery results so anonymous starts do not each fetch the
+    // provider's metadata and keys. Callbacks still load discovery fresh before validating tokens.
+    public async Task<AuthorizeState> PrepareLogin(OidConfig config, string callback, string nonce)
+    {
+        var client = Client(config, callback, nonce);
+        var options = client.Options;
+        var key = DiscoveryKey(config);
+        options.RefreshDiscoveryDocumentForLogin = false;
+        if (_discovery.TryGetValue(key, out var cached) && cached.Expires > _clock.GetUtcNow())
+        {
+            options.ProviderInformation = cached.Information;
+        }
+
+        var state = await client.PrepareLoginAsync(new Duende.IdentityModel.Client.Parameters { { "nonce", nonce } }).ConfigureAwait(false);
+        if (state.IsError)
+        {
+            // Endpoints may have moved; fetch them again on the next attempt.
+            _discovery.TryRemove(key, out _);
+        }
+        else if (options.ProviderInformation is not null && options.ProviderInformation != cached.Information)
+        {
+            _discovery[key] = (options.ProviderInformation, _clock.GetUtcNow() + DiscoveryLifetime);
+        }
+
+        return state;
+    }
+
+    private static string DiscoveryKey(OidConfig config) => string.Join(
+        "\n",
+        ProviderValidation.OidcAuthority(config).AbsoluteUri,
+        config.DisableHttps,
+        config.DoNotValidateEndpoints,
+        config.DoNotValidateIssuerName);
+
     public OidcClient Client(OidConfig config, string callback, string? nonce = null)
     {
         var authority = ProviderValidation.OidcAuthority(config);

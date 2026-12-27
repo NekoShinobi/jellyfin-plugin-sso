@@ -8,7 +8,16 @@ namespace Jellyfin.Plugin.SSO_Auth.Config;
 
 public class PluginConfiguration : BasePluginConfiguration
 {
+    public const int DefaultMaxSignInsPerAddress = 20;
+
+    public const int MaxSignInsPerAddressLimit = 1000;
+
     public int SchemaVersion { get; set; }
+
+    // Opt-in. Counts unfinished sign-ins per client address, as resolved by Jellyfin's Known proxies.
+    public bool LimitSignInsPerAddress { get; set; }
+
+    public int MaxSignInsPerAddress { get; set; } = DefaultMaxSignInsPerAddress;
 
     [XmlElement("SamlConfigs")]
     public SerializableDictionary<string, SamlConfig> SamlConfigs { get; set; } = new();

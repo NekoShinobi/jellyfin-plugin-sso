@@ -12,6 +12,12 @@ internal static class ProviderValidation
     // account/link persistence must remain possible with incomplete legacy providers.
     public static void ValidateChanges(PluginConfiguration updated, PluginConfiguration previous)
     {
+        if (updated.MaxSignInsPerAddress != previous.MaxSignInsPerAddress
+            && updated.MaxSignInsPerAddress is < 1 or > PluginConfiguration.MaxSignInsPerAddressLimit)
+        {
+            throw new SsoException("MaxSignInsPerAddress must be an integer from 1 to " + PluginConfiguration.MaxSignInsPerAddressLimit + ".");
+        }
+
         ValidateChanges(updated.OidConfigs, previous.OidConfigs);
         ValidateChanges(updated.SamlConfigs, previous.SamlConfigs);
     }

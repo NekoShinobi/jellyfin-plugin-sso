@@ -28,6 +28,15 @@ Jellyfin's Base URL and the proxy path handling together; stripping the prefix
 without a matching host configuration produces incorrect callbacks. After a
 restore, recheck these settings as well as DNS, certificates, and the public port.
 
+## Sign-in refused with "Too many"
+
+"Too many unfinished sign-ins from this network address" means the optional
+per-address limit in **Sign-in protection** was reached. If everyone hits it at
+once, Jellyfin is probably counting the reverse proxy's address: add the proxy
+to Jellyfin's Known Proxies (see above) or raise the limit. "Too many sign-in
+attempts" means sign-in starts filled their share of the server-wide store;
+turning on the per-address limit stops one client from doing that.
+
 ## Discovery and claims diagnostics
 
 !!! tip "Check connectivity from Jellyfin's runtime"
