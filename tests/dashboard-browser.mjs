@@ -75,6 +75,43 @@ export async function dashboardChecks(browser, state, screenshots) {
       await page.locator("#OidProviderName").getAttribute("readonly"),
       "",
     );
+    const providerPill = page.getByRole("group", { name: "Provider changes" });
+    const protectionPill = page.getByRole("group", {
+      name: "Sign-in protection",
+    });
+    const top = () => page.locator("#AddProvider").scrollIntoViewIfNeeded();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await top();
+    assert.equal(await providerPill.isVisible(), false);
+    await page.locator("#OidClientId").fill("unsaved");
+    await top();
+    await providerPill.waitFor();
+    await page.locator("#SaveProvider").scrollIntoViewIfNeeded();
+    await providerPill.waitFor({ state: "hidden" });
+
+    // Simultaneous drafts have independent actions, even on a narrow screen.
+    const limit = page.locator("#LimitSignInsPerAddress");
+    const enabled = await limit.isChecked();
+    await page.locator("label").filter({ has: limit }).click();
+    await top();
+    await providerPill.waitFor();
+    await protectionPill.waitFor();
+    for (const pill of [providerPill, protectionPill]) {
+      const box = await pill.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 360);
+      assert.ok(box.y >= 0 && box.y + box.height <= 640);
+    }
+    await protectionPill.getByRole("button", { name: "Discard" }).click();
+    assert.equal(await limit.isChecked(), enabled);
+    assert.equal(await page.locator("#OidClientId").inputValue(), "unsaved");
+    await providerPill.getByRole("button", { name: "Discard" }).click();
+    assert.equal(
+      await page.locator("#OidClientId").inputValue(),
+      fixture.OidClientId,
+    );
+    assert.equal(await page.locator(".sso-save-pill:visible").count(), 0);
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("tab", { name: "Permissions", exact: true }).click();
     assert.equal(await page.locator("#EnableAuthorization").isChecked(), false);
     assert.equal(
@@ -83,9 +120,9 @@ export async function dashboardChecks(browser, state, screenshots) {
     );
     await page.getByRole("tab", { name: "Sign-in", exact: true }).click();
     await page.locator("#Roles").fill("family\nfriends");
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
+    await top();
+    await providerPill.getByRole("button", { name: "Save" }).click();
+    await providerPill.waitFor({ state: "hidden" });
     await page
       .getByRole("status")
       .filter({ hasText: "Saved “Household”" })

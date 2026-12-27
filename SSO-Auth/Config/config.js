@@ -54,11 +54,9 @@ export default function (view) {
   const protection = $("#sso-protection");
   let configuration;
   let knownProxies = null;
-  let protectionDirty = false;
   let folders = [];
   let selected = null;
   let pendingDelete = null;
-  let dirty = false;
   let busy = false;
   let permissionEditor;
   let copyFeedbackTimer;
@@ -110,19 +108,60 @@ export default function (view) {
     }
   }
 
-  function markDirty(value) {
-    dirty = value;
-    $("#sso-save-hint").textContent = value
-      ? "You have unsaved changes."
-      : "Changes apply after saving.";
+  const pills = element("div", "sso-save-pills");
+  $(".sso-app").append(pills);
+
+  function trackChanges(submit, hint, label, discard) {
+    const pill = element("div", "sso-save-pill");
+    pill.hidden = true;
+    pill.setAttribute("role", "group");
+    pill.setAttribute("aria-label", label);
+    const reset = element("button", "sso-button sso-button-quiet", "Discard");
+    const save = element(
+      "button",
+      "sso-button sso-button-primary button-submit",
+      "Save",
+    );
+    reset.type = save.type = "button";
+    reset.addEventListener("click", discard);
+    save.addEventListener("click", () => submit.form.requestSubmit(submit));
+    pill.append(element("span", "", label), reset, save);
+    pills.append(pill);
+
+    let inView = true;
+    const changes = {
+      dirty: false,
+      markDirty(value) {
+        changes.dirty = value;
+        hint.textContent = value
+          ? "You have unsaved changes."
+          : "Changes apply after saving.";
+        pill.hidden = !value || inView;
+      },
+    };
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.at(-1).isIntersecting;
+      pill.hidden = !changes.dirty || inView;
+    });
+    observer.observe(submit);
+    view.addEventListener("viewdestroy", () => observer.disconnect(), {
+      once: true,
+    });
+    return changes;
   }
 
-  function markProtectionDirty(value) {
-    protectionDirty = value;
-    $("#sso-protection-hint").textContent = value
-      ? "You have unsaved changes."
-      : "Changes apply after saving.";
-  }
+  const providerChanges = trackChanges(
+    $("#SaveProvider"),
+    $("#sso-save-hint"),
+    "Provider changes",
+    () => openEditor(selected, activeTab()),
+  );
+  const protectionChanges = trackChanges(
+    $("#SaveProtection"),
+    $("#sso-protection-hint"),
+    "Sign-in protection",
+    loadProtection,
+  );
 
   function renderProtection() {
     const enabled = $("#LimitSignInsPerAddress").checked;
@@ -143,16 +182,20 @@ export default function (view) {
     $("#LimitSignInsPerAddress").checked = Boolean(
       configuration.LimitSignInsPerAddress,
     );
+    $("#MaxSignInsPerAddress").setCustomValidity("");
     $("#MaxSignInsPerAddress").value = String(
       configuration.MaxSignInsPerAddress || 20,
     );
-    markProtectionDirty(false);
+    protectionChanges.markDirty(false);
     renderProtection();
     protection.hidden = false;
   }
 
   function canLeave() {
-    return !dirty || window.confirm("Discard your unsaved provider changes?");
+    return (
+      !providerChanges.dirty ||
+      window.confirm("Discard your unsaved provider changes?")
+    );
   }
 
   function tab(key, focus = false) {
@@ -316,13 +359,20 @@ export default function (view) {
     }
   }
 
-  function openEditor(name = null) {
+  function activeTab() {
+    return $('.sso-tab[aria-selected="true"]').dataset.panel;
+  }
+
+  function openEditor(name = null, panel = "connection") {
     selected = name;
     const provider =
       name === null
         ? { Enabled: true, OidScopes: ["profile", "email"] }
         : configuration.OidConfigs[name];
     form.reset();
+    form
+      .querySelectorAll("input:invalid, textarea:invalid")
+      .forEach((field) => field.setCustomValidity(""));
     $("#OidProviderName").value = name ?? "";
     $("#OidProviderName").readOnly = name !== null;
     form.querySelectorAll(".sso-text, .sso-number").forEach((input) => {
@@ -340,16 +390,16 @@ export default function (view) {
       name === null ? "Create provider" : "Save changes";
     $("#sso-delete-confirm").hidden = true;
     form.hidden = false;
-    tab("connection");
+    tab(panel);
     callback();
-    markDirty(false);
+    providerChanges.markDirty(false);
     renderList();
   }
 
   function closeEditor() {
     selected = null;
     form.hidden = true;
-    markDirty(false);
+    providerChanges.markDirty(false);
     renderList();
   }
 
@@ -464,31 +514,28 @@ export default function (view) {
       });
       await ApiClient.updatePluginConfiguration(pluginUniqueId, latest);
       configuration = latest;
-      const activeTab = view.querySelector('.sso-tab[aria-selected="true"]')
-        .dataset.panel;
-      openEditor(name);
-      tab(activeTab);
+      openEditor(name, activeTab());
       status(`Saved “${name}”. New sign-ins will use these settings.`);
     });
   });
 
   form.addEventListener("input", (event) => {
     if (event.target.closest("#sso-permission-editor")) return;
-    markDirty(true);
+    providerChanges.markDirty(true);
     callback();
     permissionEditor?.invalidate();
   });
   form.addEventListener("change", (event) => {
     if (event.target.closest("#sso-permission-editor")) return;
-    markDirty(true);
+    providerChanges.markDirty(true);
     permissionEditor?.invalidate();
   });
   protection.addEventListener("input", () => {
-    markProtectionDirty(true);
+    protectionChanges.markDirty(true);
     renderProtection();
   });
   protection.addEventListener("change", () => {
-    markProtectionDirty(true);
+    protectionChanges.markDirty(true);
     renderProtection();
   });
   protection.addEventListener("submit", (event) => {
@@ -614,7 +661,10 @@ export default function (view) {
     });
   });
   const beforeUnload = (event) => {
-    if ((dirty || protectionDirty) && view.isConnected) {
+    if (
+      (providerChanges.dirty || protectionChanges.dirty) &&
+      view.isConnected
+    ) {
       event.preventDefault();
       event.returnValue = "";
     }
@@ -667,7 +717,7 @@ export default function (view) {
         folders,
         folderChoices,
         chosenFolders,
-        changed: () => markDirty(true),
+        changed: () => providerChanges.markDirty(true),
         readProvider,
         preview: (request) =>
           ApiClient.ajax({
