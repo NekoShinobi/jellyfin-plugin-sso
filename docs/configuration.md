@@ -86,7 +86,9 @@ tokens.
     Admission is separate from permission synchronization. Include administrator
     users in an admitted role as well. Enabling synchronization overwrites every
     permission it manages, including manually assigned administrator status and
-    library access.
+    library access. The one exception is the last enabled administrator: like
+    Jellyfin's dashboard, synchronization does not remove their administrator
+    status and logs a warning instead.
 
 With `EnableAuthorization` disabled, all existing permissions remain
 Jellyfin-managed. New users start with Jellyfin's normal defaults. With
