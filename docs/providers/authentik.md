@@ -3,80 +3,58 @@
 !!! note "Recipe validation status"
 
     This recipe is inherited from upstream and has **not been revalidated on
-    Jellyfin 12**. Provider UI labels may differ by version. Use the
-    [provider's documentation](https://docs.goauthentik.io/integrations/services/jellyfin/) for current administration steps.
+    Jellyfin 12**. Provider UI labels may differ by version. authentik's own
+    Jellyfin page now covers only LDAP; use its
+    [OAuth2/OpenID provider documentation](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/)
+    for current administration steps.
 
 Follow [initial setup](../getting-started.md) and review
 [permissions](../configuration.md#permissions) first. YAML blocks below describe
 plugin field values; the plugin does not import YAML. Include explicit shared
 policy fields when using the JSON API.
 
-To begin with, we must set up an OIDC provider + application in authentik. Refer to the official documentation for detailed instruction.
+## authentik's config
 
-### authentik's Config
+Create an **OAuth2/OpenID Provider** and an application for it, for example with
+**Applications → Create with provider**:
 
-authentik supports RBAC, but is slightly more complicated to configure than Authelia, as we need to configure a custom scope binding to include in the OIDC response.
+- **Client type**: Confidential.
+- **Redirect URIs**: one entry with matching mode **Strict** and the exact URL
+  `https://jellyfin.example.com/sso/OID/redirect/authentik`.
+- **Signing Key**: select a certificate, such as the built-in self-signed one.
+  Without a signing key authentik signs ID tokens with HS256 using the client
+  secret, which the plugin rejects; it accepts only RSA and EC signatures.
+- Keep the default scope mappings, including the `profile` mapping.
 
-To do this, we:
+authentik's built-in `profile` scope mapping already returns `groups` (the user's
+group names) and `preferred_username`. The plugin always requests `profile`, so
+no custom groups mapping or extra scope is needed. Older guides used a custom
+`groups` scope with `user.ak_groups`; authentik 2026.2 deprecated `ak_groups` in
+favor of `user.groups`.
 
-- create a **Custom Property Mapping**
-
-  ![image](../assets/authentik-config-01.jpg)
-
-- Create a **Scope Mapping**
-
-  ![image](../assets/authentik-config-02.jpg)
-
-- Assign the following attributes:
-
-  ![image](../assets/authentik-config-03.jpg)
-
-  ```yaml
-  # A nice, human readable name
-  name: Group Membership
-  # The name of the scope a client must request to get access to a user's groups
-  Scope Name: groups
-  # A description of what is being requested to show to a user
-  Description: See Which Groups you belong to
-  ```
-
-- For the **Expression** field, use the following code:
-  ```python
-  return [group.name for group in user.ak_groups.all()]
-  ```
-
-Now we can add this property mapping to authentik's Jellyfin OAuth provider:
-
-- Navigate to `Applications/providers`
-
-  ![image](../assets/authentik-config-04.jpg)
-
-- Edit / Update your Jellyfin OAuth provider
-- Verify your **"Redirect URIs/Origins (RegEx)"** follows the format: `https://jellyfin.example.com/sso/OID/redirect/authentik`.
-- Under **"Advanced Protocol Settings"**, add the **Group Membership** Scope
-
-  ![image](../assets/authentik-config-05.jpg)
-
-### Jellyfin's Config
-
-On Jellyfin's end, we need to configure an authentik provider as follows:
-
-In order to test group membership, we need to request authentik's OIDC scope `groups`, which we will use to check user roles.
+## Jellyfin's config
 
 ```yaml
 authentik:
-  OidEndpoint: https://authentik.example.com/application/o/jellyfin
+  OidEndpoint: https://authentik.example.com/application/o/jellyfin/
   OidClientId: <same-as-in-authentik>
   OidSecret: <redacted>
   RoleClaim: groups
-  OidScopes: ["groups"]
 ```
 
-For discovery authority errors, first verify the issuer URL and endpoint hosts against your authentik configuration. See [discovery troubleshooting](../troubleshooting.md); do not disable endpoint validation as a default.
+With the default per-provider issuer mode, the issuer is
+`https://authentik.example.com/application/o/APPLICATION_SLUG/`, using your
+application's slug. Copy the **OpenID Configuration Issuer** from the provider's
+overview rather than another installation's path. authentik serves every
+endpoint from the same host and does not advertise PAR, so no compatibility
+settings in **Advanced** are needed. For discovery errors, see
+[discovery diagnostics](../troubleshooting.md#discovery-and-claims-diagnostics);
+do not disable endpoint validation as a default.
 
-Use the exact provider key `authentik` from the example in both the login and
-callback URL. Match `OidEndpoint` to the issuer mode selected in authentik and
-verify its discovery document; do not copy an application path from another
-installation. See [discovery diagnostics](../troubleshooting.md#discovery-and-claims-diagnostics).
-The client must issue signed ID tokens without encryption; this plugin has no
-JWE decryption-key configuration. See [supported tokens and claims](../configuration.md#oidc-settings).
+Use the exact provider key `authentik` in both the login and callback URL. The
+client must issue signed ID tokens without encryption; leave the provider's
+**Encryption Key** empty because this plugin has no JWE decryption-key
+configuration. See [supported tokens and claims](../configuration.md#oidc-settings).
+
+List the groups allowed to sign in under **Who can sign in**, and grant
+administrator status with a [group rule](../permissions.md).
