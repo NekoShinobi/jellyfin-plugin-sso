@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/NekoShinobi/jellyfin-plugin-sso/main/img/sso-icon.png",
     "versions": [
       {
+        "version": "5.0.0.25",
+        "targetAbi": "12.0.0.0",
+        "changelog": "Merge pull request #8 from NekoShinobi/agent/dotnet-codex-agent/d8f643ec9bff\n\nKeep Save and Discard available when dashboard edits are offscreen\n",
+        "checksum": "0B4438F5258044AF92F3179ECA4DF445",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-sso/releases/download/5.0.0.25/SSO-Auth_5.0.0.25.zip",
+        "timestamp": "2026-12-27T04:07:09Z"
+      },
+      {
         "version": "5.0.0.22",
         "targetAbi": "12.0.0.0",
         "changelog": "Merge pull request #7 from NekoShinobi/agent/dotnet-claude-agent/41678f1b00a1\n\nAdd opt-in per-address sign-in limit and protect callbacks\n",
