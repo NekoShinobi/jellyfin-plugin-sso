@@ -64,6 +64,10 @@ nav:
       - Pocket ID: providers/pocket-id.md
       - Kanidm: providers/kanidm.md
       - Google: providers/google.md
+      - Microsoft Entra ID: providers/entra-id.md
+      - Synology SSO Server: providers/synology.md
+      - Tinyauth: providers/tinyauth.md
+      - ZITADEL: providers/zitadel.md
   - Accounts and clients: accounts-and-clients.md
   - Migration: migration.md
   - Troubleshooting: troubleshooting.md
