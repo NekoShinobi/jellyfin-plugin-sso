@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/NekoShinobi/jellyfin-plugin-sso/main/img/sso-icon.png",
     "versions": [
       {
+        "version": "5.0.0.26",
+        "targetAbi": "12.0.0.0",
+        "changelog": "Merge pull request #2 from NekoShinobi/agent/dotnet-codex-agent/3c1268a1ffc5\n\nLog exception types and request IDs for sign-in and avatar failures\n",
+        "checksum": "7E89EFA2E9679847B800B79C10FAF7AD",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-sso/releases/download/5.0.0.26/SSO-Auth_5.0.0.26.zip",
+        "timestamp": "2026-12-27T04:12:29Z"
+      },
+      {
         "version": "5.0.0.25",
         "targetAbi": "12.0.0.0",
         "changelog": "Merge pull request #8 from NekoShinobi/agent/dotnet-codex-agent/d8f643ec9bff\n\nKeep Save and Discard available when dashboard edits are offscreen\n",
