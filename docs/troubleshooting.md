@@ -50,6 +50,11 @@ not hide that by following redirects during diagnosis. Check DNS, outbound
 connectivity, certificate hostname/chain, and the container's trusted CA store.
 Do not use `curl -k` as a fix.
 
+Discovery, token, PAR, and UserInfo requests to an HTTPS provider offer HTTP/2
+and fall back to HTTP/1.1 through TLS negotiation, so a provider or proxy that
+serves only HTTP/2 is supported. HTTP providers (`DisableHttps`) are contacted
+over HTTP/1.1. HTTP/3 is not used.
+
 Compare the document's `issuer`, `authorization_endpoint`, `token_endpoint`,
 `userinfo_endpoint`, and `jwks_uri` with the intended provider deployment.
 `OidEndpoint` is its authority, not the browser login page or Jellyfin callback.
