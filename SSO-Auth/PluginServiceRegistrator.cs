@@ -22,6 +22,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService<WebMenuIntegration>();
         serviceCollection.AddSingleton<IAvatarService, AvatarService>();
         serviceCollection.AddHttpClient("sso-avatar").RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(AvatarService.CreateHandler);
-        serviceCollection.AddHttpClient("sso-protocol", client => client.Timeout = TimeSpan.FromSeconds(30));
+        serviceCollection.AddHttpClient("sso-protocol", client => client.Timeout = TimeSpan.FromSeconds(30))
+            .AddHttpMessageHandler(() => new ProtocolVersionHandler());
     }
 }
