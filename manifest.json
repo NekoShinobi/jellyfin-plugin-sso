@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/NekoShinobi/jellyfin-plugin-sso/main/img/sso-icon.png",
     "versions": [
       {
+        "version": "5.0.0.17",
+        "targetAbi": "12.0.0.0",
+        "changelog": "Merge pull request #5 from NekoShinobi/agent/dotnet-claude-agent/http2-protocol-negotiation\n\nNegotiate HTTP/2 for OIDC protocol requests\n",
+        "checksum": "4FF1DED88925DF9FF934DD383E530E9A",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-sso/releases/download/5.0.0.17/SSO-Auth_5.0.0.17.zip",
+        "timestamp": "2026-12-27T00:27:07Z"
+      },
+      {
         "version": "5.0.0.13",
         "targetAbi": "12.0.0.0",
         "changelog": "Merge pull request #3 from NekoShinobi/deps/bundle-updates\n\nchore(deps): update dependencies\n",
