@@ -51,7 +51,10 @@ export default function (view) {
   const $ = (selector) => view.querySelector(selector);
   const form = $("#sso-new-oidc-provider");
   const list = $("#sso-provider-list");
+  const protection = $("#sso-protection");
   let configuration;
+  let knownProxies = null;
+  let protectionDirty = false;
   let folders = [];
   let selected = null;
   let pendingDelete = null;
@@ -81,6 +84,7 @@ export default function (view) {
   function setBusy(value) {
     busy = value;
     $("#sso-editor-fields").disabled = value;
+    $("#sso-protection-fields").disabled = value;
     view.querySelectorAll("button").forEach((button) => {
       button.disabled = value || button.dataset.unavailableUser === "true";
     });
@@ -111,6 +115,40 @@ export default function (view) {
     $("#sso-save-hint").textContent = value
       ? "You have unsaved changes."
       : "Changes apply after saving.";
+  }
+
+  function markProtectionDirty(value) {
+    protectionDirty = value;
+    $("#sso-protection-hint").textContent = value
+      ? "You have unsaved changes."
+      : "Changes apply after saving.";
+  }
+
+  function renderProtection() {
+    const enabled = $("#LimitSignInsPerAddress").checked;
+    $("#MaxSignInsPerAddress").disabled = !enabled;
+    $(".sso-limit-field").hidden = !enabled;
+    const note = $("#sso-proxy-note");
+    note.hidden = !enabled || knownProxies === null;
+    if (note.hidden) return;
+    const warning = knownProxies.length === 0;
+    note.classList.toggle("is-warning", warning);
+    $(".sso-note-icon").textContent = warning ? "warning" : "info";
+    $("#sso-proxy-message").textContent = warning
+      ? "Jellyfin has no Known proxies. If Jellyfin is behind a reverse proxy, every visitor appears to come from the proxy and shares one limit. Add the proxy's address under Networking first."
+      : `Visitors are counted by their own address. Jellyfin trusts ${knownProxies.length} known ${knownProxies.length === 1 ? "proxy" : "proxies"} to report it.`;
+  }
+
+  function loadProtection() {
+    $("#LimitSignInsPerAddress").checked = Boolean(
+      configuration.LimitSignInsPerAddress,
+    );
+    $("#MaxSignInsPerAddress").value = String(
+      configuration.MaxSignInsPerAddress || 20,
+    );
+    markProtectionDirty(false);
+    renderProtection();
+    protection.hidden = false;
   }
 
   function canLeave() {
@@ -445,6 +483,44 @@ export default function (view) {
     markDirty(true);
     permissionEditor?.invalidate();
   });
+  protection.addEventListener("input", () => {
+    markProtectionDirty(true);
+    renderProtection();
+  });
+  protection.addEventListener("change", () => {
+    markProtectionDirty(true);
+    renderProtection();
+  });
+  protection.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const enabled = $("#LimitSignInsPerAddress").checked;
+    const max = $("#MaxSignInsPerAddress");
+    const value = Number(max.value);
+    const valid = Number.isInteger(value) && value >= 1 && value <= 1000;
+    max.setCustomValidity(
+      enabled && !valid ? "Enter a whole number from 1 to 1000." : "",
+    );
+    if (!max.validity.valid) {
+      max.reportValidity();
+      max.focus();
+      return;
+    }
+    run(async () => {
+      const latest = await ApiClient.getPluginConfiguration(pluginUniqueId);
+      latest.LimitSignInsPerAddress = enabled;
+      if (valid) latest.MaxSignInsPerAddress = value;
+      await ApiClient.updatePluginConfiguration(pluginUniqueId, latest);
+      configuration.LimitSignInsPerAddress = latest.LimitSignInsPerAddress;
+      configuration.MaxSignInsPerAddress = latest.MaxSignInsPerAddress;
+      loadProtection();
+      status(
+        enabled
+          ? `Sign-ins are now limited to ${latest.MaxSignInsPerAddress} unfinished at a time per address.`
+          : "The per-address sign-in limit is off.",
+      );
+    });
+  });
   $("#AddProvider").addEventListener("click", () => {
     if (canLeave()) {
       openEditor();
@@ -538,7 +614,7 @@ export default function (view) {
     });
   });
   const beforeUnload = (event) => {
-    if (dirty && view.isConnected) {
+    if ((dirty || protectionDirty) && view.isConnected) {
       event.preventDefault();
       event.returnValue = "";
     }
@@ -554,21 +630,31 @@ export default function (view) {
   );
 
   async function load() {
-    const [loaded, libraryResult, definitions, users, permissionModule] =
-      await Promise.all([
-        ApiClient.getPluginConfiguration(pluginUniqueId),
-        ApiClient.getJSON(
-          ApiClient.getUrl("Library/MediaFolders", { IsHidden: false }),
-        ),
-        ApiClient.getJSON(ApiClient.getUrl("sso/Permissions")),
-        ApiClient.getJSON(ApiClient.getUrl("Users")),
-        import(
-          ApiClient.getUrl("web/configurationpage", {
-            name: "SSO-Auth.permissions.js",
-          })
-        ),
-      ]);
+    const [
+      loaded,
+      libraryResult,
+      definitions,
+      users,
+      permissionModule,
+      network,
+    ] = await Promise.all([
+      ApiClient.getPluginConfiguration(pluginUniqueId),
+      ApiClient.getJSON(
+        ApiClient.getUrl("Library/MediaFolders", { IsHidden: false }),
+      ),
+      ApiClient.getJSON(ApiClient.getUrl("sso/Permissions")),
+      ApiClient.getJSON(ApiClient.getUrl("Users")),
+      import(
+        ApiClient.getUrl("web/configurationpage", {
+          name: "SSO-Auth.permissions.js",
+        })
+      ),
+      // Only used for advice next to the limit; the page still works without it.
+      ApiClient.getNamedConfiguration("network").catch(() => null),
+    ]);
     configuration = loaded;
+    knownProxies = network ? network.KnownProxies || [] : null;
+    loadProtection();
     folders = libraryResult.Items || [];
     permissionEditor = permissionModule.createPermissionEditor(
       $("#sso-permission-editor"),

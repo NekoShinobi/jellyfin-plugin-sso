@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mime;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.SSO_Auth.Config;
 using Jellyfin.Plugin.SSO_Auth.Services;
@@ -20,6 +21,8 @@ namespace Jellyfin.Plugin.SSO_Auth.Api;
 [Route("sso")]
 public class SSOController(ProviderStore providers, LoginTransactions transactions, OidcAdapter oidc, SamlAdapter saml, AccountService accounts, IAuthorizationContext authorization, ILogger<SSOController> logger) : ControllerBase
 {
+    private static int _forwardedWarning;
+
     private string CookiePath => (Request.PathBase.Value ?? string.Empty) + "/sso";
 
     [HttpGet("{mode}/start/{provider}")]
@@ -52,6 +55,7 @@ public class SSOController(ProviderStore providers, LoginTransactions transactio
     private async Task<string> Begin(string mode, string provider, Guid? target)
     {
         var config = providers.Get(mode, provider);
+        var (client, limit) = AddressLimit();
         var legacy = Request.Path.Value!.Contains("/p/", StringComparison.OrdinalIgnoreCase);
         var suffix = mode == "OID" ? (legacy ? "r" : "redirect") : (legacy ? "p" : "post");
         var callback = BaseUrl(config) + "/sso/" + mode + "/" + suffix + "/" + Uri.EscapeDataString(provider);
@@ -62,7 +66,7 @@ public class SSOController(ProviderStore providers, LoginTransactions transactio
         if (mode == "OID")
         {
             var nonce = LoginTransactions.Secret();
-            var state = await oidc.Client((OidConfig)config, callback, nonce).PrepareLoginAsync(new Duende.IdentityModel.Client.Parameters { { "nonce", nonce } }).ConfigureAwait(false);
+            var state = await oidc.PrepareLogin((OidConfig)config, callback, nonce).ConfigureAwait(false);
             if (state.IsError)
             {
                 throw new SsoException("Unable to start provider authentication. Check discovery and client settings.");
@@ -80,7 +84,7 @@ public class SSOController(ProviderStore providers, LoginTransactions transactio
             url = request.Url;
         }
 
-        transactions.Add("flow:" + key, transaction, TimeSpan.FromMinutes(10));
+        transactions.AddFlow("flow:" + key, transaction, TimeSpan.FromMinutes(10), client, limit);
         SetCookie(key, browser, callback.StartsWith("https:", StringComparison.Ordinal), TimeSpan.FromMinutes(10));
         return url;
     }
@@ -105,6 +109,24 @@ public class SSOController(ProviderStore providers, LoginTransactions transactio
         var identity = saml.Verify(transaction, form["SAMLResponse"].ToString());
         return CompletePage(transaction, identity, key);
     });
+
+    private (string? Client, int Limit) AddressLimit()
+    {
+        var settings = providers.Snapshot();
+        if (!settings.LimitSignInsPerAddress)
+        {
+            return (null, 0);
+        }
+
+        // Jellyfin removes X-Forwarded-For once it has applied it from a Known proxy.
+        // A header that is still present was not trusted, so the address is the proxy's.
+        if (Request.Headers.ContainsKey("X-Forwarded-For") && Interlocked.Exchange(ref _forwardedWarning, 1) == 0)
+        {
+            logger.LogWarning("The per-address sign-in limit is on, but Jellyfin did not apply X-Forwarded-For from {Address}. Every visitor through this proxy shares one limit. Add the proxy under Dashboard > Networking > Known proxies.", HttpContext.Connection.RemoteIpAddress);
+        }
+
+        return (LoginTransactions.ClientKey(HttpContext.Connection.RemoteIpAddress), Math.Clamp(settings.MaxSignInsPerAddress, 1, PluginConfiguration.MaxSignInsPerAddressLimit));
+    }
 
     private LoginTransaction TakeFlow(string mode, string provider, string key)
     {

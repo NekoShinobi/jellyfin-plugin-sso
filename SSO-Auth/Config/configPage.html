@@ -762,6 +762,99 @@ groups"
               </button>
             </footer>
           </form>
+          <form
+            id="sso-protection"
+            class="sso-protection-section"
+            aria-labelledby="sso-protection-title"
+            novalidate
+            hidden
+          >
+            <div class="sso-section-heading">
+              <div>
+                <h2 id="sso-protection-title">Sign-in protection</h2>
+                <p class="sso-muted">
+                  Server-wide settings that apply to every provider.
+                </p>
+              </div>
+            </div>
+            <fieldset id="sso-protection-fields" class="sso-fieldset">
+              <div
+                class="sso-toggle-row checkboxContainer checkboxContainer-withDescription"
+              >
+                <label class="emby-checkbox-label"
+                  ><input
+                    type="checkbox"
+                    class="emby-checkbox"
+                    id="LimitSignInsPerAddress"
+                    name="LimitSignInsPerAddress"
+                    aria-describedby="LimitSignInsPerAddress-help"
+                  /><span class="checkboxLabel"
+                    >Limit sign-ins per network address</span
+                  ><span class="checkboxOutline"
+                    ><span
+                      class="material-icons checkboxIcon checkboxIcon-checked"
+                      aria-hidden="true"
+                      >check</span
+                    ></span
+                  ></label
+                >
+                <p
+                  class="fieldDescription checkboxFieldDescription"
+                  id="LimitSignInsPerAddress-help"
+                >
+                  Stops one address from starting so many sign-ins that other
+                  people are turned away. A sign-in counts until it finishes or
+                  expires after 10 minutes. Off by default.
+                </p>
+              </div>
+              <div class="sso-field inputContainer sso-limit-field">
+                <input
+                  label="Unfinished sign-ins per address"
+                  is="emby-input"
+                  type="number"
+                  id="MaxSignInsPerAddress"
+                  name="MaxSignInsPerAddress"
+                  aria-describedby="MaxSignInsPerAddress-help"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  required
+                />
+                <p class="fieldDescription" id="MaxSignInsPerAddress-help">
+                  From 1 to 1000. People who share an address, such as one
+                  household, each use a place only while signing in.
+                </p>
+              </div>
+              <aside
+                id="sso-proxy-note"
+                class="sso-note sso-proxy-note"
+                aria-live="polite"
+                hidden
+              >
+                <span
+                  class="material-icons sso-note-icon"
+                  aria-hidden="true"
+                ></span>
+                <div>
+                  <p id="sso-proxy-message"></p>
+                  <a id="sso-networking-link" href="#/dashboard/networking"
+                    >Open Networking settings</a
+                  >
+                </div>
+              </aside>
+            </fieldset>
+            <footer class="sso-editor-footer">
+              <span id="sso-protection-hint" class="sso-muted"
+                >Changes apply after saving.</span
+              ><button
+                id="SaveProtection"
+                type="submit"
+                class="emby-button raised button-submit sso-button sso-button-primary"
+              >
+                Save sign-in protection
+              </button>
+            </footer>
+          </form>
         </main>
       </div>
     </div>

@@ -39,6 +39,37 @@ It does not delete Jellyfin accounts or watch history. Turn off **Allow sign-in*
 instead if you only want to pause the provider. **Account connections** opens the
 self-service page for the currently signed-in Jellyfin user.
 
+## Sign-in protection
+
+**Sign-in protection**, below the provider list, holds server-wide settings that
+apply to every provider. They are stored as `LimitSignInsPerAddress` and
+`MaxSignInsPerAddress` at the top level of the plugin configuration.
+
+**Limit sign-ins per network address** is off by default. When it is on, each
+client address may have at most **Unfinished sign-ins per address** (1 to 1000,
+default 20) sign-ins in progress at once. A sign-in counts from its start until
+the provider returns to Jellyfin, or until it expires after 10 minutes. Further
+starts from that address get HTTP 429 until one finishes or expires. Other
+addresses are not affected. IPv4 addresses are counted individually; IPv6
+addresses are grouped by their `/64` prefix, which one home or host is usually
+given. People who share an address, such as a household behind one router, each
+hold a place only while they are signing in.
+
+The address is the one Jellyfin reports for the request. Behind a reverse proxy,
+add the proxy under **Dashboard → Networking → Known proxies** so Jellyfin
+replaces the proxy's address with the visitor's from `X-Forwarded-For`. The
+plugin never reads that header itself, because clients can forge it. Without
+Known proxies, every visitor appears to come from the proxy and shares one
+limit; the dashboard shows a warning in that case, and the server log warns
+once when a request carries an `X-Forwarded-For` header that Jellyfin did not
+apply.
+
+Independently of this setting, sign-in starts may use only three quarters of
+the plugin's 4,096 in-progress records, so sign-ins that already reached the
+provider can always finish. OIDC starts reuse the provider's discovery
+document for up to five minutes; callbacks load it fresh before validating
+tokens.
+
 ## Permissions
 
 | Setting                               | Current behavior                                                                          |
